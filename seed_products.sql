@@ -1,0 +1,33 @@
+-- Aktueller Produktbestand der Desktop-App. Einmal nach schema.sql ausführen.
+insert into public.products (id,name,code,quantity,category,carbohydrates,portion_size) values
+  (2, 'Sauerbrenner', '9002975002516', 0, 'Snacks', 23.4, 30.0),
+  (4, 'Pasta Frutta Sauer', '4001686009420', 0, 'Snacks', 25.8, 30.0),
+  (5, 'Radler-Riegel', '4008391012004', 0, 'Snacks', 30.5, null),
+  (7, 'Saure Drachenzungen', '4003840008843', 0, 'Snacks', 24.3, 30.0),
+  (8, 'Frucht Flip', '4001686376324', 0, 'Snacks', 24.3, 30.0),
+  (9, 'Fruchtschnitte Himbeer-Cassis', '4066447218534', 0, 'Snacks', 26, null),
+  (10, 'Riegel Schoko-Heidelbeere', '4260556678344', 0, 'Snacks', 13, null),
+  (11, 'Lebe Pur BROWNIE', '4260159450484', 0, 'Snacks', 25.5, null),
+  (12, 'Energy Balls Himbeere Chia', '4260475160012', 0, 'Snacks', 6.52, null),
+  (13, 'Balla Stixx Erdbeer', '8426617119492', 0, 'Snacks', 24.3, 30.0),
+  (14, 'Bliss Balls Himbeere', '4070308103624', 0, 'Snacks', 11.4, null),
+  (15, 'Dextro Energy Gel 40', '42528661', 10, 'Gels', 40, null),
+  (16, 'Dextro Energy Carb Drink', '4046802218300', 11, 'Pulver', 60, 65.0),
+  (17, 'Powerbar Isotonic Sports Drink', '4029679671843', 14, 'Pulver', 30, 33.0),
+  (18, 'Oat Bar Triple Berry', '4260462987417', 2, 'Snacks', 25, null),
+  (19, 'KoRo Oat Bar Banana Bread', '4255582815627', 1, 'Snacks', 31, null),
+  (20, 'Bliss Balls Peanut', '4070308108131', 6, 'Snacks', 10.8, null),
+  (21, 'Katjes Wunderland', '4037400345963', 7, 'Snacks', 25.5, 30.0),
+  (22, 'Trolli Apfelringe', '4000512463443', 10, 'Snacks', 23.7, 30.0),
+  (23, 'Pico-Balla Sauer', '4001686013960', 5.3, 'Snacks', 25.5, 30.0),
+  (24, 'Nimm 2 Lachgummi Sauer', '4014400907629', 8.3, 'Snacks', 22.6, 30.0),
+  (25, 'Pommes Sauer', '4001686329870', 4.5, 'Snacks', 24, 30.0),
+  (26, 'Acidofilo Tagada P!k', '3103220037621', 23, 'Snacks', 26.1, 30.0),
+  (27, 'Powerbar Powergel Shots', '4029679675193', 9, 'Snacks', 5.4, null),
+  (28, 'Powerbar Energize Advanced', '4029679679443', 1, 'Snacks', 40, null),
+  (29, 'Dextro Energy Long Distance Gel', '42450047', 1, 'Gels', 27, null),
+  (30, 'Isostar Fruit Gel Energy', '7612100026953', 1, 'Gels', 45.9, null),
+  (31, 'Powerbar Powergel Original', '4029679672277', 1, 'Gels', 26, null),
+  (32, 'Powerbar Natural Energy Raspberry Crisp', '4029679669956', 3, 'Snacks', 22, null)
+on conflict (code) do nothing;
+select setval(pg_get_serial_sequence('public.products', 'id'), coalesce((select max(id) from public.products), 1), true);

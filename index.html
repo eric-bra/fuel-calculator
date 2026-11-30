@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b756f">
+  <meta name="description" content="Fuel-Calculator: Workout planen, Kohlenhydratbedarf berechnen und Vorräte gemeinsam verwalten.">
+  <title>Fuel-Calculator</title>
+  <link rel="icon" type="image/png" href="assets/Fuel-Calculator.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="page-glow" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Fuel-Calculator Startseite">
+      <img src="assets/Fuel-Calculator.png" alt="" class="brand-icon">
+      <span><strong>Fuel-Calculator</strong><small>TRAINING · ENERGIE · VORRAT</small></span>
+    </a>
+    <div id="session-tools" class="session-tools" hidden>
+      <span id="connection-state" class="connection-state"><i></i><span>Verbinde …</span></span>
+      <span id="user-email" class="user-email"></span>
+      <button id="signout-button" class="button button-quiet button-small" type="button">Abmelden</button>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <section id="config-screen" class="auth-card" hidden>
+      <p class="eyebrow">ERSTEINRICHTUNG</p>
+      <h1>Gemeinsame Datenbank verbinden</h1>
+      <p class="muted">Trage die Projekt-URL und den Publishable Key deines Supabase-Projekts ein. Diese öffentlichen Werte können im Browser verwendet werden, wenn Row Level Security aktiv ist.</p>
+      <form id="config-form" class="stack-form">
+        <label>Supabase-Projekt-URL<input name="url" type="url" placeholder="https://projekt-id.supabase.co" required></label>
+        <label>Publishable Key<input name="key" type="password" autocomplete="off" placeholder="sb_publishable_…" required></label>
+        <button class="button button-primary" type="submit">Verbindung speichern</button>
+      </form>
+      <p class="help-text">Keinen <code>service_role</code>- oder Secret Key im Browser verwenden. Ein Administrator muss vorher das Datenbankschema einrichten und Nutzerkonten anlegen.</p>
+    </section>
+
+    <section id="login-screen" class="auth-card" hidden>
+      <p class="eyebrow">GEMEINSAMER VORRAT</p>
+      <h1>Anmelden</h1>
+      <p class="muted">Melde dich mit deinem Fuel-Calculator-Konto an, um den gemeinsamen Bestand zu öffnen.</p>
+      <form id="login-form" class="stack-form">
+        <label>E-Mail<input name="email" type="email" autocomplete="username" required></label>
+        <label>Passwort<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="button button-primary" type="submit">Anmelden</button>
+      </form>
+      <button id="change-config" class="text-button" type="button">Datenbankverbindung ändern</button>
+    </section>
+
+    <section id="app-screen" hidden>
+      <div class="welcome-row">
+        <div><p class="eyebrow">DEIN TRAINING</p><h1>Fuel-Calculator</h1><p class="muted">Plane die Versorgung. Verwaltet wird ein gemeinsamer, live synchronisierter Produktbestand.</p></div>
+      </div>
+      <nav class="main-nav" aria-label="Hauptmenü">
+        <button class="nav-tab active" data-view="workout" type="button">Workout planen</button>
+        <button class="nav-tab" data-view="inventory" type="button">Vorrat verwalten</button>
+        <button class="nav-tab" data-view="settings" type="button">Einstellungen</button>
+      </nav>
+
+      <section id="view-workout" class="view-panel">
+        <article class="card workout-card">
+          <div class="section-heading"><div><p class="eyebrow">BEDARF ERMITTELN</p><h2>Workout und Kohlenhydratbedarf</h2></div><span class="mini-icon">↗</span></div>
+          <form id="workout-form" class="workout-fields">
+            <label>Dauer <span class="field-suffix">Stunden</span><input name="duration" inputmode="decimal" value="1" required></label>
+            <label>Intensität<select name="intensity"></select></label>
+            <label>Sportart<select name="sport"><option>Laufen</option><option>Radfahren</option></select></label>
+            <button class="button button-primary calc-button" type="submit">Bedarf berechnen <span aria-hidden="true">→</span></button>
+          </form>
+          <div class="manual-goal">
+            <div class="manual-copy"><strong>Oder Kohlenhydratmenge manuell vorgeben</strong><span>Lege direkt ein Ziel in Gramm fest.</span></div>
+            <form id="manual-form" class="manual-form">
+              <label class="visually-hidden" for="manual-carbs">Manuelles Ziel in Gramm Kohlenhydrate</label>
+              <input id="manual-carbs" name="carbs" inputmode="decimal" placeholder="z. B. 75" required>
+              <span>g KH</span>
+              <button class="button button-secondary" type="submit">Ziel verwenden</button>
+            </form>
+          </div>
+          <div id="workout-result" class="result-box" role="status">Workoutwerte eingeben oder ein manuelles Kohlenhydratziel festlegen.</div>
+        </article>
+
+        <article class="card picker-card">
+          <div class="picker-heading"><div><p class="eyebrow">VERSORGUNG PLANEN</p><h2>Produktauswahl</h2><p id="target-caption" class="muted small">Nach der Berechnung kannst du Produkte auswählen.</p></div>
+            <button id="picker-toggle" class="button button-quiet" type="button" aria-expanded="false">＋ Auswahl öffnen</button>
+          </div>
+          <div id="picker-content" hidden>
+            <div id="category-selectors" class="category-grid"></div>
+            <section class="selection-section">
+              <div class="table-heading"><h3>Deine Auswahl</h3><span id="selection-total" class="total-pill">0 / — g KH</span></div>
+              <div class="table-scroll"><table class="data-table"><thead><tr><th>Kategorie</th><th>Produkt</th><th>Portionen</th><th>Menge</th><th>g KH</th></tr></thead><tbody id="cart-rows"></tbody></table></div>
+              <div class="table-actions"><button id="remove-selection" class="button button-quiet button-small" type="button">Markiertes Produkt entfernen</button><button id="confirm-selection" class="button button-primary" type="button" disabled>Auswahl bestätigen und Vorrat abbuchen</button></div>
+            </section>
+          </div>
+        </article>
+        <p id="formula-note" class="formula-note"></p>
+      </section>
+
+      <section id="view-inventory" class="view-panel" hidden>
+        <article class="card inventory-card">
+          <div class="section-heading"><div><p class="eyebrow">GEMEINSAMER BESTAND</p><h2>Produktverwaltung</h2><p class="muted">Änderungen werden für alle angemeldeten Nutzer synchronisiert.</p></div><button id="refresh-products" class="button button-quiet button-small" type="button">↻ Aktualisieren</button></div>
+          <div class="inventory-toolbar"><label class="check-label"><input id="zero-stock-toggle" type="checkbox"><span>Produkte ohne Vorrat anzeigen</span><span class="lock-label">Code erforderlich</span></label><span id="inventory-count" class="muted small"></span></div>
+          <div class="table-scroll inventory-scroll"><table class="data-table"><thead><tr><th>Produkt</th><th>Kategorie</th><th>Kennnummer / Barcode</th><th>Vorrat</th><th>g KH / Portion</th><th>Portionsgröße</th></tr></thead><tbody id="product-rows"></tbody></table></div>
+        </article>
+        <article class="card add-card">
+          <div class="section-heading"><div><p class="eyebrow">BESTAND ERWEITERN</p><h2>Produkt hinzufügen</h2></div><button id="open-scanner" class="button button-secondary" type="button">▦ Barcode scannen</button></div>
+          <form id="product-form" class="product-fields">
+            <label>Produktname<input name="name" required></label>
+            <label>Kennnummer / Barcode<input name="code" id="product-code" required></label>
+            <label>Kategorie<select name="category"><option>Pulver</option><option>Gels</option><option>Snacks</option></select></label>
+            <label>Vorrat (Portionen)<input name="quantity" inputmode="decimal" value="1" required></label>
+            <label>g KH / Portion<input name="carbohydrates" inputmode="decimal" required></label>
+            <label>Portionsgröße (g, optional)<input name="portion_size" inputmode="decimal" placeholder="optional"></label>
+            <button class="button button-primary" type="submit">Produkt speichern</button>
+          </form>
+        </article>
+        <article class="card delete-card"><div><h3>Ausgewähltes Produkt entfernen</h3><p class="muted small">Löscht den Eintrag dauerhaft aus dem gemeinsamen Bestand.</p></div><button id="delete-product" class="button button-danger" type="button">Produkt löschen</button></article>
+      </section>
+
+      <section id="view-settings" class="view-panel" hidden>
+        <article class="card settings-card">
+          <div class="section-heading"><div><p class="eyebrow">BERECHNUNG ANPASSEN</p><h2>Einstellungen</h2><p class="muted">Diese Werte werden in der gemeinsamen Datenbank gespeichert und gelten für alle Nutzer.</p></div></div>
+          <form id="settings-form" class="settings-fields">
+            <label>Kohlenhydrate pro Stunde (g)<input name="carbs_per_hour" inputmode="decimal" required></label>
+            <label>Intensitätsfaktor · Grundlage<input name="foundation_factor" inputmode="decimal" required></label>
+            <label>Intensitätsfaktor · Intensiv<input name="intensive_factor" inputmode="decimal" required></label>
+            <button class="button button-primary" type="submit">Einstellungen speichern</button>
+          </form>
+          <p id="settings-status" class="muted small"></p>
+        </article>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="scanner-dialog" class="scanner-dialog">
+    <div class="dialog-head"><div><p class="eyebrow">KAMERA</p><h2>Barcode scannen</h2></div><button id="close-scanner" class="icon-button" type="button" aria-label="Schließen">×</button></div>
+    <p class="muted small">Erlaube den Kamerazugriff und halte den Barcode ins Bild. Bei einem vorhandenen Produkt wird der Vorrat um eine Portion erhöht.</p>
+    <video id="scanner-video" playsinline muted></video>
+    <p id="scanner-status" class="scanner-status" role="status">Kamera wird vorbereitet …</p>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
