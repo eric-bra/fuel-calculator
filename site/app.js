@@ -256,7 +256,9 @@ function addProductToCart(productId) {
       productId,
       servings: (previous?.servings || 0) + proposal.servings,
       carbohydrates: (previous?.carbohydrates || 0) + proposal.carbohydrates,
-      amount: previous?.amount == null || proposal.amount == null ? null : previous.amount + proposal.amount,
+      amount: product.portion_size == null
+        ? null
+        : ((previous?.servings || 0) + proposal.servings) * Number(product.portion_size),
     });
     renderProductMenus();
     renderCart();
