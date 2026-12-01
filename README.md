@@ -4,14 +4,14 @@ Statische Webversion der Fuel-Calculator-Desktop-App. Die Website wird über Git
 
 ## Enthaltene Funktionen
 
-- Workoutbedarf aus Dauer, Sportart und Intensität berechnen
+- Workoutbedarf aus Dauer und Intensität berechnen
 - Manuelles Kohlenhydratziel in Gramm eingeben
 - Produktauswahl nach Pulver, Gels und Snacks; Teilportionen, Mengen und Auswahlkorb
 - Auswahl bestätigen und Vorrat atomar abbuchen
-- Produkte anlegen, löschen und nach Barcode aufstocken
-- Kamera-Barcode-Scan über ZXing im Browser; unbekannte Barcodes werden in das Kennnummernfeld übernommen
+- Produkte anlegen und löschen; vorhandenen Vorrat ausschließlich über Kennnummer/Barcode plus Änderungsmenge erhöhen oder reduzieren
+- Barcode-Scan über ZXing im Browser: in der Lagerkorrektur wird der Scan ins Kennnummernfeld übernommen; im Formular „Produkt hinzufügen“ wird ein bekannter Barcode weiterhin um 1 Portion aufgestockt
 - Intensitätsfaktoren und Kohlenhydrate pro Stunde gemeinsam speichern
-- Änderungen über Supabase Realtime zwischen angemeldeten Nutzern synchronisieren
+- Änderungen über Supabase Realtime zwischen angemeldeten Nutzern synchronisieren; angeklickte Tabellenzeilen werden markiert
 - SQLite-Bestand aus der Desktop-App mit `supabase/seed_products.sql` übernehmen
 
 ## Voraussetzungen
@@ -25,7 +25,7 @@ GitHub Pages stellt nur die statische Oberfläche bereit. Die Datenbank und Anme
 ## Supabase einrichten
 
 1. Erstelle ein Supabase-Projekt.
-2. Öffne **SQL Editor** und führe `supabase/schema.sql` vollständig aus.
+2. Öffne **SQL Editor** und führe `supabase/schema.sql` vollständig aus. Bei einem bereits eingerichteten Supabase-Projekt genügt `supabase/migrations/20261201_adjust_product_stock.sql`, damit die Bestandskorrektur verfügbar wird.
 3. Führe anschließend `supabase/seed_products.sql` aus. Diese Datei enthält den beim Anlegen des Webprojekts vorhandenen Bestand aus der persistierten Desktop-Datenbank. Das Skript einmal ausführen; bestehende Barcodes werden übersprungen.
 4. Lege unter **Authentication → Users** die Teamkonten an. Die Website bietet keine öffentliche Selbstregistrierung. Gib jedem Nutzer ein eigenes Passwort.
 5. Kopiere die Projekt-URL und den **Publishable Key** aus den Supabase API-Einstellungen. Niemals den Secret- oder `service_role`-Key in die Website eintragen.
@@ -68,7 +68,7 @@ Dann `http://localhost:8000` öffnen. Kamera-Zugriff erfordert HTTPS oder `local
 
 ## Daten aus der Desktop-App übernehmen
 
-Der SQL-Seed wurde aus `~/Library/Application Support/Workout-Verpflegung/produkte.db` erstellt. Falls du die Desktop-App nach dem Projektstart weiter benutzt oder der Datenbestand inzwischen geändert wurde, exportiere den aktuellen Bestand erneut und aktualisiere `supabase/seed_products.sql` vor dem ersten Import. Beim Einspielen werden Produktkennnummern, Vorrat, Kategorie, Kohlenhydrate und optionale Portionsgrößen übernommen.
+In der Lagerverwaltung wird die Kennnummer beziehungsweise der Barcode als Produkt-ID verwendet. Bestandserhöhungen und -reduzierungen erfolgen dort mit einer separaten positiven Menge; eine Reduzierung unter 0 weist die Datenbank atomar zurück. Der initiale SQL-Seed wurde aus `~/Library/Application Support/Workout-Verpflegung/produkte.db` erstellt. Falls du die Desktop-App nach dem Projektstart weiter benutzt oder der Datenbestand inzwischen geändert wurde, exportiere den aktuellen Bestand erneut und aktualisiere `supabase/seed_products.sql` vor dem ersten Import. Beim Einspielen werden Produktkennnummern, Vorrat, Kategorie, Kohlenhydrate und optionale Portionsgrößen übernommen.
 
 Die persönlichen Berechnungseinstellungen der Desktop-App werden nicht automatisch importiert. Standardwerte sind 80 g KH/Stunde, Faktor 0,4 für Grundlage und 1,0 für Intensiv; nach dem ersten Login lassen sie sich im Web gemeinsam anpassen.
 

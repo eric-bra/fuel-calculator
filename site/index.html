@@ -67,7 +67,6 @@
           <form id="workout-form" class="workout-fields">
             <label>Dauer <span class="field-suffix">Stunden</span><input name="duration" inputmode="decimal" value="1" required></label>
             <label>Intensität<select name="intensity"></select></label>
-            <label>Sportart<select name="sport"><option>Laufen</option><option>Radfahren</option></select></label>
             <button class="button button-primary calc-button" type="submit">Bedarf berechnen <span aria-hidden="true">→</span></button>
           </form>
           <div class="manual-goal">
@@ -103,6 +102,16 @@
           <div class="section-heading"><div><p class="eyebrow">GEMEINSAMER BESTAND</p><h2>Produktverwaltung</h2><p class="muted">Änderungen werden für alle angemeldeten Nutzer synchronisiert.</p></div><button id="refresh-products" class="button button-quiet button-small" type="button">↻ Aktualisieren</button></div>
           <div class="inventory-toolbar"><label class="check-label"><input id="zero-stock-toggle" type="checkbox"><span>Produkte ohne Vorrat anzeigen</span><span class="lock-label">Code erforderlich</span></label><span id="inventory-count" class="muted small"></span></div>
           <div class="table-scroll inventory-scroll"><table class="data-table"><thead><tr><th>Produkt</th><th>Kategorie</th><th>Kennnummer / Barcode</th><th>Vorrat</th><th>g KH / Portion</th><th>Portionsgröße</th></tr></thead><tbody id="product-rows"></tbody></table></div>
+        </article>
+        <article class="card stock-adjustment-card">
+          <div class="section-heading"><div><p class="eyebrow">BESTAND KORRIGIEREN</p><h2>Vorrat erhöhen oder reduzieren</h2><p class="muted">Kennnummer oder Barcode und die Änderungsmenge eingeben. Beim Reduzieren kann der Bestand nicht unter 0 fallen.</p></div></div>
+          <form id="stock-adjustment-form" class="stock-adjustment-fields">
+            <label>Kennnummer / Barcode<input name="code" inputmode="numeric" autocomplete="off" required></label>
+            <button id="open-stock-adjustment-scanner" class="button button-secondary" type="button">▦ Barcode scannen</button>
+            <label>Menge (Portionen)<input name="amount" inputmode="decimal" placeholder="z. B. 2" required></label>
+            <button class="button button-primary" type="submit" name="direction" value="increase">Menge erhöhen</button>
+            <button class="button button-danger" type="submit" name="direction" value="decrease">Menge reduzieren</button>
+          </form>
         </article>
         <article class="card add-card">
           <div class="section-heading"><div><p class="eyebrow">BESTAND ERWEITERN</p><h2>Produkt hinzufügen</h2></div><button id="open-scanner" class="button button-secondary" type="button">▦ Barcode scannen</button></div>

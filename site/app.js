@@ -1,5 +1,4 @@
 const CATEGORIES = ["Pulver", "Gels", "Snacks"];
-const SPORTS = ["Laufen", "Radfahren"];
 const CARBS_PER_GRAM_PRECISION = 1_000_000;
 
 const $ = (selector) => document.querySelector(selector);
@@ -281,6 +280,7 @@ function renderCart() {
     const row = document.createElement("tr");
     row.dataset.productId = String(entry.productId);
     row.classList.toggle("selected-row", state.selectedProductId === entry.productId);
+    row.setAttribute("aria-selected", String(state.selectedProductId === entry.productId));
     row.innerHTML = `<td>${escapeHtml(product.category)}</td><td>${escapeHtml(product.name)}</td><td>${formatNumber(entry.servings, 6)}</td><td>${entry.amount == null ? "—" : `${formatNumber(entry.amount)} g`}</td><td>${formatNumber(entry.carbohydrates)} g</td>`;
     row.addEventListener("click", () => {
       state.selectedProductId = entry.productId;
@@ -307,6 +307,7 @@ function renderProducts() {
     const row = document.createElement("tr");
     row.dataset.productId = String(product.id);
     row.classList.toggle("selected-row", state.selectedProductId === Number(product.id));
+    row.setAttribute("aria-selected", String(state.selectedProductId === Number(product.id)));
     row.innerHTML = `<td>${escapeHtml(product.name)}</td><td>${escapeHtml(product.category)}</td><td>${escapeHtml(product.code)}</td><td>${formatNumber(product.quantity, 3)}</td><td>${formatNumber(product.carbohydrates)} g</td><td>${product.portion_size == null ? "—" : `${formatNumber(product.portion_size)} g`}</td>`;
     row.addEventListener("click", () => {
       state.selectedProductId = Number(product.id);
@@ -363,14 +364,15 @@ async function addNewProduct(form) {
   if (!name || !code || !CATEGORIES.includes(category) || !Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(carbohydrates) || carbohydrates <= 0 || (portionSize != null && (!Number.isFinite(portionSize) || portionSize <= 0))) {
     throw new Error("Bitte gültige Werte eingeben: Vorrat ≥ 0, Kohlenhydrate > 0, Portionsgröße optional > 0.");
   }
-  const existingName = await loadOrUpdateStock(code, quantity);
-  if (existingName) {
-    showToast(`Barcode ist bereits ${existingName} zugeordnet. Bestand um ${formatNumber(quantity)} erhöht.`);
-  } else {
-    const { error } = await state.supabase.from("products").insert({ name, code, category, quantity, carbohydrates, portion_size: portionSize });
-    if (error) throw error;
-    showToast(`${name} wurde dem gemeinsamen Bestand hinzugefügt.`);
+  const { data: existingProduct, error: lookupError } = await state.supabase
+    .from("products").select("name").eq("code", code).maybeSingle();
+  if (lookupError) throw lookupError;
+  if (existingProduct) {
+    throw new Error(`Die Kennnummer gehört bereits zu „${existingProduct.name}“. Ändere den Bestand über Kennnummer/Barcode und Menge.`);
   }
+  const { error } = await state.supabase.from("products").insert({ name, code, category, quantity, carbohydrates, portion_size: portionSize });
+  if (error) throw error;
+  showToast(`${name} wurde dem gemeinsamen Bestand hinzugefügt.`);
   form.reset();
   form.elements.quantity.value = "1";
   await loadSharedData();
@@ -415,7 +417,7 @@ async function confirmSelection() {
   }
 }
 
-async function startBarcodeScanner() {
+async function startBarcodeScanner(target = "product") {
   const dialog = $("#scanner-dialog");
   const video = $("#scanner-video");
   const status = $("#scanner-status");
@@ -430,6 +432,13 @@ async function startBarcodeScanner() {
       const code = result.getText().trim();
       stopBarcodeScanner();
       dialog.close();
+      if (target === "stock-adjustment") {
+        const form = $("#stock-adjustment-form");
+        form.elements.code.value = code;
+        form.elements.amount.focus();
+        showToast(`Barcode ${code} übernommen. Änderungsmenge und Richtung auswählen.`);
+        return;
+      }
       $("#product-code").value = code;
       try {
         const productName = await loadOrUpdateStock(code, 1);
@@ -498,14 +507,13 @@ function setupEvents() {
     const form = new FormData(event.currentTarget);
     const hours = numberFromInput(form.get("duration"));
     const intensity = String(form.get("intensity"));
-    const sport = String(form.get("sport"));
     const factor = Number(state.settings.intensity_factors?.[intensity]);
     if (!Number.isFinite(hours) || hours <= 0 || !Number.isFinite(factor) || factor <= 0) {
       showToast("Bitte eine positive Dauer und eine gültige Intensität eingeben.", "error");
       return;
     }
     const grams = hours * Number(state.settings.carbs_per_hour) * factor;
-    setTarget(grams, `Geschätzter Bedarf für ${sport}`);
+    setTarget(grams, "Geschätzter Kohlenhydratbedarf");
   });
   $("#manual-form").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -537,6 +545,31 @@ function setupEvents() {
     try { await addNewProduct(event.currentTarget); } catch (error) { showToast(error.message || "Produkt konnte nicht gespeichert werden.", "error"); }
   });
   $("#refresh-products").addEventListener("click", loadSharedData);
+  $("#stock-adjustment-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const code = String(values.get("code") || "").trim();
+    const amount = numberFromInput(values.get("amount"));
+    const direction = event.submitter?.value;
+    if (!code || !Number.isFinite(amount) || amount <= 0 || !["increase", "decrease"].includes(direction)) {
+      showToast("Bitte Kennnummer/Barcode und eine positive Menge eingeben.", "error");
+      return;
+    }
+    const signedAmount = direction === "increase" ? amount : -amount;
+    const { data, error } = await state.supabase.rpc("adjust_product_stock_by_code", {
+      p_code: code,
+      p_amount: signedAmount,
+    });
+    if (error) {
+      showToast(error.message || "Bestand konnte nicht angepasst werden.", "error");
+      return;
+    }
+    await loadSharedData();
+    showToast(`Bestand für ${code} angepasst. Neuer Bestand: ${formatNumber(data, 3)} Portionen.`);
+    form.elements.amount.value = "";
+  });
+  $("#open-stock-adjustment-scanner").addEventListener("click", () => startBarcodeScanner("stock-adjustment"));
   $("#delete-product").addEventListener("click", async () => {
     const product = state.products.find((item) => Number(item.id) === Number(state.selectedProductId));
     if (!product || !window.confirm(`„${product.name}“ wirklich aus dem gemeinsamen Bestand löschen?`)) return;
@@ -590,7 +623,7 @@ function setupEvents() {
       showToast("Gemeinsame Einstellungen gespeichert.");
     }
   });
-  $("#open-scanner").addEventListener("click", startBarcodeScanner);
+  $("#open-scanner").addEventListener("click", () => startBarcodeScanner("product"));
   $("#close-scanner").addEventListener("click", () => { stopBarcodeScanner(); $("#scanner-dialog").close(); });
   $("#scanner-dialog").addEventListener("close", stopBarcodeScanner);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && state.user) loadSharedData(); });
