@@ -57,7 +57,7 @@ function showLogin() {
 }
 
 function getBackendConfig() {
-  let saved = {};
+  let saved;
   try { saved = JSON.parse(localStorage.getItem("fuel-calculator-backend") || "{}"); } catch { saved = {}; }
   const published = window.FUEL_CONFIG || {};
   return {
@@ -125,7 +125,7 @@ async function loadSharedData() {
       state.supabase.from("products").select("id,name,code,quantity,category,carbohydrates,portion_size").order("name"),
       state.supabase.from("app_settings").select("id,carbs_per_hour,intensity_factors").eq("id", 1).single(),
     ]);
-    if (productsResult.error) throw productsResult.error;
+    if (productsResult.error)  productsResult.error;
     if (settingsResult.error) throw settingsResult.error;
     state.products = productsResult.data || [];
     state.settings = settingsResult.data;
@@ -161,7 +161,7 @@ function renderIntensityChoices() {
   const select = $("#workout-form select[name=intensity]");
   const previous = select.value;
   select.replaceChildren();
-  for (const [name, factor] of Object.entries(state.settings.intensity_factors || {})) {
+  for (const [name, _] of Object.entries(state.settings.intensity_factors || {})) {
     const option = new Option(name, name);
     select.add(option);
     if (name === previous) select.value = previous;
@@ -315,6 +315,11 @@ function renderProducts() {
       state.selectedProductId = Number(product.id);
       renderProducts();
     });
+    row.addEventListener("dblclick", () => {
+        const form = $("#stock-adjustment-form");
+        form.elements.code.value = product.code;
+        form.elements.amount.focus();
+    })
     body.append(row);
   }
   $("#inventory-count").textContent = `${visible.length} von ${state.products.length} Produkten`;
@@ -340,8 +345,9 @@ function setTarget(target, description) {
   state.cart.clear();
   state.selectedProductId = null;
   $("#picker-content").hidden = false;
-  $("#picker-toggle").setAttribute("aria-expanded", "true");
-  $("#picker-toggle").textContent = "− Auswahl ausblenden";
+  let picker_toggle = $("#picker-toggle");
+  picker_toggle.setAttribute("aria-expanded", "true");
+  picker_toggle.textContent = "− Auswahl ausblenden";
   $("#target-caption").textContent = `${description} · Ziel ${formatNumber(target)} g Kohlenhydrate`;
   $("#workout-result").textContent = `${description}: ${formatNumber(target)} g Kohlenhydrate. Wähle Produkte; die Summe darf das Ziel nicht überschreiten.`;
   renderProductMenus();
@@ -405,8 +411,9 @@ async function confirmSelection() {
     state.targetGrams = null;
     state.targetDescription = "";
     $("#picker-content").hidden = true;
-    $("#picker-toggle").setAttribute("aria-expanded", "false");
-    $("#picker-toggle").textContent = "＋ Auswahl öffnen";
+    let picker_toggle = $("#picker-toggle");
+    picker_toggle.setAttribute("aria-expanded", "false");
+    picker_toggle.textContent = "＋ Auswahl öffnen";
     $("#target-caption").textContent = "Nach der Berechnung kannst du Produkte auswählen.";
     $("#workout-result").textContent = `Auswahl gebucht: ${formatNumber(total)} g Kohlenhydrate. Der gemeinsame Vorrat wurde aktualisiert.`;
     await loadSharedData();
@@ -526,13 +533,14 @@ function setupEvents() {
     }
     setTarget(grams, "Manuelles Kohlenhydratziel");
   });
-  $("#picker-toggle").addEventListener("click", () => {
+  let picker_toggle = $("#picker-toggle");
+  picker_toggle.addEventListener("click", () => {
     if (state.targetGrams == null) return;
     const content = $("#picker-content");
     content.hidden = !content.hidden;
     const expanded = !content.hidden;
-    $("#picker-toggle").setAttribute("aria-expanded", String(expanded));
-    $("#picker-toggle").textContent = expanded ? "− Auswahl ausblenden" : "＋ Auswahl öffnen";
+    picker_toggle.setAttribute("aria-expanded", String(expanded));
+    picker_toggle.textContent = expanded ? "− Auswahl ausblenden" : "＋ Auswahl öffnen";
   });
   $("#remove-selection").addEventListener("click", () => {
     if (!state.cart.has(Number(state.selectedProductId))) return;
