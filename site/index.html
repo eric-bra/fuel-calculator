@@ -108,7 +108,7 @@
           <form id="stock-adjustment-form" class="stock-adjustment-fields">
             <label>Kennnummer / Barcode<input name="code" inputmode="numeric" autocomplete="off" required></label>
             <button id="open-stock-adjustment-scanner" class="button button-secondary" type="button">▦ Barcode scannen</button>
-            <label>Menge (Portionen)<input name="amount" inputmode="decimal" placeholder="z. B. 2" required></label>
+            <label id="stock-adjustment-amount-label">Menge (Portionen)<input name="amount" inputmode="decimal" placeholder="z. B. 2" required></label>
             <button class="button button-primary" type="submit" name="direction" value="increase">Menge erhöhen</button>
             <button class="button button-danger" type="submit" name="direction" value="decrease">Menge reduzieren</button>
           </form>
@@ -118,10 +118,9 @@
           <form id="product-form" class="product-fields">
             <label>Produktname<input name="name" required></label>
             <label>Kennnummer / Barcode<input name="code" id="product-code" required></label>
-            <label>Kategorie<select name="category"><option>Pulver</option><option>Gels</option><option>Snacks</option></select></label>
-            <label>Vorrat (Portionen)<input name="quantity" inputmode="decimal" value="1" required></label>
-            <label>g KH / Portion<input name="carbohydrates" inputmode="decimal" required></label>
-            <label>Portionsgröße (g, optional)<input name="portion_size" inputmode="decimal" placeholder="optional"></label>
+            <label>Produktart<select name="product_type" id="product-type"><option>Pulver</option><option>Gel</option><option>Riegel</option><option>Gummibärchen</option><option>Zählbares</option></select></label>
+            <div id="product-type-fields" class="product-type-fields"></div>
+            <p class="product-type-hint">Riegel, Gummibärchen und Zählbares werden unter Snacks geführt. Bestand und KH pro Einheit werden aus den Angaben berechnet. Gel, Riegel und Zählbares bleiben ganze, nicht teilbare Einheiten.</p>
             <button class="button button-primary" type="submit">Produkt speichern</button>
           </form>
         </article>

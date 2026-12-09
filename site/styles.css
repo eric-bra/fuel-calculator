@@ -109,6 +109,8 @@ input:focus, select:focus { border-color: #54aaa0; box-shadow: 0 0 0 3px rgba(8,
 .inventory-scroll { max-height: 370px; }
 .inventory-scroll .data-table { min-width: 770px; }
 .product-fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: end; }
+.product-type-fields { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.product-type-hint { grid-column: 1 / -1; margin: -4px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .product-fields button { justify-self: start; }
 .stock-adjustment-fields { display: grid; grid-template-columns: minmax(180px, 1.3fr) auto minmax(120px, .8fr) auto auto; gap: 12px; align-items: end; }
 .delete-card { padding: 17px 22px; box-shadow: none; }
@@ -141,7 +143,7 @@ input:focus, select:focus { border-color: #54aaa0; box-shadow: 0 0 0 3px rgba(8,
   .workout-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .calc-button { width: 100%; }
   .category-grid { grid-template-columns: 1fr; }
-  .product-fields, .settings-fields, .stock-adjustment-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .product-fields, .settings-fields, .stock-adjustment-fields, .product-type-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 520px) {
   .brand-icon { width: 36px; height: 36px; }
@@ -149,7 +151,7 @@ input:focus, select:focus { border-color: #54aaa0; box-shadow: 0 0 0 3px rgba(8,
   .welcome-row { align-items: start; }
   .main-nav { width: 100%; display: grid; grid-template-columns: repeat(3,1fr); }
   .nav-tab { padding: 10px 6px; font-size: 10px; }
-  .workout-fields, .product-fields, .settings-fields, .stock-adjustment-fields { grid-template-columns: 1fr; }
+  .workout-fields, .product-fields, .settings-fields, .stock-adjustment-fields, .product-type-fields { grid-template-columns: 1fr; }
   .manual-goal { align-items: stretch; }
   .manual-form { display: grid; grid-template-columns: minmax(72px,1fr) auto; }
   .manual-form > span { display: none; }

@@ -1,5 +1,48 @@
 const CATEGORIES = ["Pulver", "Gels", "Snacks"];
 const CARBS_PER_GRAM_PRECISION = 1_000_000;
+const PRODUCT_TYPES = {
+  Pulver: {
+    category: "Pulver",
+    fields: [
+      { name: "weight", label: "Gewicht der Packung (g)" },
+      { name: "serving_size", label: "Portionsgröße (g)" },
+      { name: "carbs_per_100g", label: "g KH / 100 g" },
+    ],
+  },
+  Gel: {
+    category: "Gels",
+    fields: [
+      { name: "count", label: "Anzahl Gels", whole: true },
+      { name: "unit_weight", label: "Gewicht pro Gel (g)" },
+      { name: "carbs_per_100g", label: "g KH / 100 g" },
+    ],
+  },
+  Riegel: {
+    category: "Snacks",
+    fields: [
+      { name: "count", label: "Anzahl Riegel", whole: true },
+      { name: "unit_weight", label: "Gewicht pro Riegel (g)" },
+      { name: "carbs_per_100g", label: "g KH / 100 g" },
+    ],
+  },
+  Gummibaerchen: {
+    category: "Snacks",
+    fields: [
+      { name: "weight", label: "Gewicht der Packung (g)" },
+      { name: "serving_size", label: "Portionsgröße (g)" },
+      { name: "carbs_per_100g", label: "g KH / 100 g" },
+    ],
+  },
+  Zaehlbares: {
+    category: "Snacks",
+    fields: [
+      { name: "pack_count", label: "Anzahl Packungen", whole: true },
+      { name: "pieces_per_pack", label: "Teile pro Packung", whole: true },
+      { name: "pack_weight", label: "Packungsgewicht (g)" },
+      { name: "carbs_per_100g", label: "g KH / 100 g" },
+    ],
+  },
+};
 
 const $ = (selector) => document.querySelector(selector);
 const state = {
@@ -31,6 +74,26 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[char]);
+}
+
+function renderProductTypeFields() {
+  const form = $("#product-form");
+  const type = form.elements.product_type.value;
+  const definition = PRODUCT_TYPES[type];
+  const container = $("#product-type-fields");
+  container.replaceChildren();
+  for (const field of definition.fields) {
+    const label = document.createElement("label");
+    label.textContent = field.label;
+    const input = document.createElement("input");
+    input.name = field.name;
+    input.required = true;
+    input.inputMode = field.whole ? "numeric" : "decimal";
+    input.autocomplete = "off";
+    input.placeholder = field.whole ? "z. B. 6" : "z. B. 25";
+    label.append(input);
+    container.append(label);
+  }
 }
 
 function showToast(message, kind = "success") {
@@ -153,8 +216,23 @@ function renderAll() {
   renderProductMenus();
   renderCart();
   renderProducts();
+  updateStockAdjustmentUnit();
   renderSettingsForm();
   renderFormula();
+}
+
+function updateStockAdjustmentUnit() {
+  const form = $("#stock-adjustment-form");
+  if (!form) return;
+  const code = String(form.elements.code.value || "").trim();
+  const product = state.products.find((item) => String(item.code) === code);
+  const portionSize = Number(product?.portion_size);
+  const usesGrams = Number.isFinite(portionSize) && portionSize > 0;
+  const label = $("#stock-adjustment-amount-label");
+  const amount = form.elements.amount;
+  label.firstChild.textContent = usesGrams ? "Menge (g)" : "Menge (Portionen)";
+  amount.placeholder = usesGrams ? `z. B. ${formatNumber(portionSize)}` : "z. B. 2";
+  amount.dataset.unit = usesGrams ? "grams" : "servings";
 }
 
 function renderIntensityChoices() {
@@ -177,6 +255,12 @@ function getCartCarbs() {
   return [...state.cart.values()].reduce((sum, entry) => sum + entry.carbohydrates, 0);
 }
 
+function canSplitProduct(product) {
+  if (product.category === "Gels") return false;
+  if (product.category === "Snacks" && /\b(riegel|energy\s*bar)\b/i.test(product.name)) return false;
+  return product.portion_size != null && Number(product.portion_size) > 0;
+}
+
 function suggest(product) {
   if (state.targetGrams == null) throw new Error("Berechne zuerst den Kohlenhydratbedarf oder lege ein manuelles Ziel fest.");
   const productId = Number(product.id);
@@ -186,16 +270,18 @@ function suggest(product) {
   const available = Number(product.quantity) - (existing?.servings || 0);
   if (available <= 1e-8) throw new Error(`Von ${product.name} ist kein Vorrat mehr verfügbar.`);
   const perServing = Number(product.carbohydrates);
+  const canSplit = canSplitProduct(product);
   let servings;
-  if (remaining >= perServing) {
+  if (!canSplit && available < 1) {
+    // Offer the exact stock remainder as-is; never scale it down to the target gap.
+    servings = available;
+  } else if (remaining >= perServing) {
     servings = Math.min(1, available);
-  } else if (product.portion_size != null) {
+  } else if (canSplit) {
     servings = Math.floor((remaining / perServing) * CARBS_PER_GRAM_PRECISION) / CARBS_PER_GRAM_PRECISION;
     servings = Math.min(servings, available);
-  } else if (available < 1) {
-    servings = available;
   } else {
-    throw new Error("Der Restbedarf ist kleiner als eine Portion. Hinterlege eine Portionsgröße, um eine Teilmenge zu wählen.");
+    throw new Error("Der Restbedarf ist kleiner als eine Einheit. Dieser Produkttyp kann nicht geteilt werden.");
   }
   if (servings <= 0) throw new Error("Die passende Teilportion ist zu klein.");
   const carbohydrates = servings * perServing;
@@ -203,7 +289,7 @@ function suggest(product) {
   return {
     servings,
     carbohydrates,
-    amount: product.portion_size == null ? null : servings * Number(product.portion_size),
+      amount: canSplit ? servings * Number(product.portion_size) : null,
   };
 }
 
@@ -219,11 +305,24 @@ function renderProductMenus() {
     select.setAttribute("aria-label", `${category} auswählen`);
     const defaultOption = new Option("Produkt wählen …", "");
     select.add(defaultOption);
-    const products = state.products.filter((product) => product.category === category && Number(product.quantity) - (getCartEntry(product.id)?.servings || 0) > 1e-8);
+    const candidates = state.products.filter((product) => product.category === category && Number(product.quantity) - (getCartEntry(product.id)?.servings || 0) > 1e-8);
+    const products = candidates.filter((product) => {
+      if (state.targetGrams == null) return true;
+      try {
+        suggest(product);
+        return true;
+      } catch {
+        const available = Number(product.quantity) - (getCartEntry(product.id)?.servings || 0);
+        return !canSplitProduct(product) && available > 1e-8 && available < 1;
+      }
+    });
     for (const product of products) {
-      let detail = `1 Portion · ${formatNumber(product.carbohydrates)} g KH`;
-      if (product.portion_size != null) detail += ` · ${formatNumber(product.portion_size)} g`;
       const available = Number(product.quantity) - (getCartEntry(product.id)?.servings || 0);
+      const shortWholeStock = !canSplitProduct(product) && available < 1;
+      let detail = shortWholeStock
+        ? `Restbestand ${formatNumber(available)} Einheit · ${formatNumber(available * Number(product.carbohydrates))} g KH`
+        : `1 Portion · ${formatNumber(product.carbohydrates)} g KH`;
+      if (!shortWholeStock && product.portion_size != null) detail += ` · ${formatNumber(product.portion_size)} g`;
       try {
         const proposal = suggest(product);
         if (proposal.servings < 1 && proposal.amount != null) {
@@ -318,6 +417,7 @@ function renderProducts() {
     row.addEventListener("dblclick", () => {
         const form = $("#stock-adjustment-form");
         form.elements.code.value = product.code;
+        updateStockAdjustmentUnit();
         form.elements.amount.focus();
     })
     body.append(row);
@@ -364,13 +464,50 @@ async function addNewProduct(form) {
   const values = new FormData(form);
   const name = String(values.get("name") || "").trim();
   const code = String(values.get("code") || "").trim();
-  const category = String(values.get("category") || "");
-  const quantity = numberFromInput(values.get("quantity"));
-  const carbohydrates = numberFromInput(values.get("carbohydrates"));
-  const portionRaw = String(values.get("portion_size") || "").trim();
-  const portionSize = portionRaw ? numberFromInput(portionRaw) : null;
-  if (!name || !code || !CATEGORIES.includes(category) || !Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(carbohydrates) || carbohydrates <= 0 || (portionSize != null && (!Number.isFinite(portionSize) || portionSize <= 0))) {
-    throw new Error("Bitte gültige Werte eingeben: Vorrat ≥ 0, Kohlenhydrate > 0, Portionsgröße optional > 0.");
+  const productType = String(values.get("product_type") || "");
+  const definition = PRODUCT_TYPES[productType];
+  if (!name || !code || !definition) throw new Error("Bitte Name, Kennnummer und eine gültige Produktart angeben.");
+  const readPositive = (fieldName, label) => {
+    const value = numberFromInput(values.get(fieldName));
+    if (!Number.isFinite(value) || value <= 0) throw new Error(`${label} muss eine positive Zahl sein.`);
+    return value;
+  };
+  const readWholePositive = (fieldName, label) => {
+    const value = readPositive(fieldName, label);
+    if (!Number.isInteger(value)) throw new Error(`${label} muss eine ganze Zahl sein.`);
+    return value;
+  };
+  const carbsPer100g = readPositive("carbs_per_100g", "g KH / 100 g");
+  const category = definition.category;
+  let quantity;
+  let carbohydrates;
+  let portionSize;
+  const roundToColumnPrecision = (value) => Math.round((value + Number.EPSILON) * 1000) / 1000;
+
+  if (productType === "Pulver" || productType === "Gummibärchen") {
+    const weight = readPositive("weight", "Packungsgewicht");
+    const servingSize = readPositive("serving_size", "Portionsgröße");
+    if (servingSize > weight) throw new Error("Die Portionsgröße darf nicht größer als das Packungsgewicht sein.");
+    quantity = Math.round((weight / servingSize + Number.EPSILON) * CARBS_PER_GRAM_PRECISION) / CARBS_PER_GRAM_PRECISION;
+    portionSize = roundToColumnPrecision(servingSize);
+    carbohydrates = roundToColumnPrecision(servingSize * carbsPer100g / 100);
+  } else if (productType === "Gel" || productType === "Riegel") {
+    const count = readWholePositive("count", productType === "Gel" ? "Anzahl Gels" : "Anzahl Riegel");
+    const unitWeight = readPositive("unit_weight", productType === "Gel" ? "Gewicht pro Gel" : "Gewicht pro Riegel");
+    quantity = count;
+    portionSize = null;
+    carbohydrates = roundToColumnPrecision(unitWeight * carbsPer100g / 100);
+  } else {
+    const packCount = readWholePositive("pack_count", "Anzahl Packungen");
+    const piecesPerPack = readWholePositive("pieces_per_pack", "Teile pro Packung");
+    const packWeight = readPositive("pack_weight", "Packungsgewicht");
+    const weightPerPiece = packWeight / piecesPerPack;
+    quantity = packCount * piecesPerPack;
+    portionSize = null;
+    carbohydrates = roundToColumnPrecision(weightPerPiece * carbsPer100g / 100);
+  }
+  if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(carbohydrates) || carbohydrates <= 0 || (portionSize != null && (!Number.isFinite(portionSize) || portionSize <= 0))) {
+    throw new Error("Aus den Angaben ergibt sich kein gültiger Vorrat oder Kohlenhydratwert. Werte prüfen und erneut eingeben.");
   }
   const { data: existingProduct, error: lookupError } = await state.supabase
     .from("products").select("name").eq("code", code).maybeSingle();
@@ -382,7 +519,7 @@ async function addNewProduct(form) {
   if (error) throw error;
   showToast(`${name} wurde dem gemeinsamen Bestand hinzugefügt.`);
   form.reset();
-  form.elements.quantity.value = "1";
+  renderProductTypeFields();
   await loadSharedData();
 }
 
@@ -444,6 +581,7 @@ async function startBarcodeScanner(target = "product") {
       if (target === "stock-adjustment") {
         const form = $("#stock-adjustment-form");
         form.elements.code.value = code;
+        updateStockAdjustmentUnit();
         form.elements.amount.focus();
         showToast(`Barcode ${code} übernommen. Änderungsmenge und Richtung auswählen.`);
         return;
@@ -478,6 +616,7 @@ function stopBarcodeScanner() {
 }
 
 function setupEvents() {
+  $("#product-type").addEventListener("change", renderProductTypeFields);
   $("#config-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -566,7 +705,12 @@ function setupEvents() {
       showToast("Bitte Kennnummer/Barcode und eine positive Menge eingeben.", "error");
       return;
     }
-    const signedAmount = direction === "increase" ? amount : -amount;
+    const product = state.products.find((item) => String(item.code) === code);
+    const portionSize = Number(product?.portion_size);
+    const amountInServings = Number.isFinite(portionSize) && portionSize > 0
+      ? amount / portionSize
+      : amount;
+    const signedAmount = direction === "increase" ? amountInServings : -amountInServings;
     const { data, error } = await state.supabase.rpc("adjust_product_stock_by_code", {
       p_code: code,
       p_amount: signedAmount,
@@ -576,9 +720,15 @@ function setupEvents() {
       return;
     }
     await loadSharedData();
-    showToast(`Bestand für ${code} angepasst. Neuer Bestand: ${formatNumber(data, 3)} Portionen.`);
+    const updatedProduct = state.products.find((item) => String(item.code) === code) || product;
+    const updatedPortionSize = Number(updatedProduct?.portion_size);
+    const hasGramPortion = Number.isFinite(updatedPortionSize) && updatedPortionSize > 0;
+    const newQuantity = hasGramPortion ? Number(data) * updatedPortionSize : Number(data);
+    const unit = hasGramPortion ? "g" : "Portionen";
+    showToast(`Bestand für ${code} angepasst. Neuer Bestand: ${formatNumber(newQuantity, 3)} ${unit}.`);
     form.elements.amount.value = "";
   });
+  $("#stock-adjustment-form").elements.code.addEventListener("input", updateStockAdjustmentUnit);
   $("#open-stock-adjustment-scanner").addEventListener("click", () => startBarcodeScanner("stock-adjustment"));
   $("#delete-product").addEventListener("click", async () => {
     const product = state.products.find((item) => Number(item.id) === Number(state.selectedProductId));
@@ -640,4 +790,5 @@ function setupEvents() {
 }
 
 setupEvents();
+renderProductTypeFields();
 initializeBackend(getBackendConfig());

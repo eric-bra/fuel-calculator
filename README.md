@@ -6,9 +6,10 @@ Statische Webversion der Fuel-Calculator-Desktop-App. Die Website wird über Git
 
 - Workoutbedarf aus Dauer und Intensität berechnen
 - Manuelles Kohlenhydratziel in Gramm eingeben
-- Produktauswahl nach Pulver, Gels und Snacks; Teilportionen, Mengen und Auswahlkorb
+- Produktauswahl nach Pulver, Gels und Snacks; Teilportionen für Pulver und Gummibärchen, ganze Einheiten für Gels, Riegel und Zählbares
 - Auswahl bestätigen und Vorrat atomar abbuchen
-- Produkte anlegen und löschen; vorhandenen Vorrat ausschließlich über Kennnummer/Barcode plus Änderungsmenge erhöhen oder reduzieren
+- Produktanlage mit dynamischen Feldern für Pulver, Gel, Riegel, Gummibärchen und Zählbares; Kategorie, Vorrat und KH pro Einheit werden daraus in die bestehende Datenbankstruktur berechnet
+- Vorhandenen Vorrat ausschließlich über Kennnummer/Barcode plus Änderungsmenge (auch Kommazahlen) erhöhen oder reduzieren
 - Barcode-Scan über ZXing im Browser: in der Lagerkorrektur wird der Scan ins Kennnummernfeld übernommen; im Formular „Produkt hinzufügen“ wird ein bekannter Barcode weiterhin um 1 Portion aufgestockt
 - Intensitätsfaktoren und Kohlenhydrate pro Stunde gemeinsam speichern
 - Änderungen über Supabase Realtime zwischen angemeldeten Nutzern synchronisieren; angeklickte Tabellenzeilen werden markiert
