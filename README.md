@@ -6,7 +6,7 @@ Statische Webversion der Fuel-Calculator-Desktop-App. Die Website wird über Git
 
 - Workoutbedarf aus Dauer und Intensität berechnen
 - Manuelles Kohlenhydratziel in Gramm eingeben
-- Produktauswahl nach Pulver, Gels und Snacks; Teilportionen für Pulver und Gummibärchen, ganze Einheiten für Gels, Riegel und Zählbares
+- Produktauswahl nach Pulver, Gels und Snacks; Teilbarkeit wird ausschließlich durch eine hinterlegte Portionsgröße bestimmt
 - Auswahl bestätigen und Vorrat atomar abbuchen
 - Produktanlage mit dynamischen Feldern für Pulver, Gel, Riegel, Gummibärchen und Zählbares; Kategorie, Vorrat und KH pro Einheit werden daraus in die bestehende Datenbankstruktur berechnet
 - Vorhandenen Vorrat ausschließlich über Kennnummer/Barcode plus Änderungsmenge (auch Kommazahlen) erhöhen oder reduzieren
@@ -14,6 +14,12 @@ Statische Webversion der Fuel-Calculator-Desktop-App. Die Website wird über Git
 - Intensitätsfaktoren und Kohlenhydrate pro Stunde gemeinsam speichern
 - Änderungen über Supabase Realtime zwischen angemeldeten Nutzern synchronisieren; angeklickte Tabellenzeilen werden markiert
 - SQLite-Bestand aus der Desktop-App mit `supabase/seed_products.sql` übernehmen
+
+## Code-Struktur
+
+- `site/product-domain.js` enthält Produktarten, Eingabeprüfung und Berechnungen für Portionsgrößen, Produktauswahl und Bestandskorrekturen.
+- `site/app.js` enthält Oberfläche, Anmeldung, Supabase-Zugriffe und nach Ansicht gruppierte Ereignisbehandlung.
+- `site/index.html` und `site/styles.css` definieren Struktur und Darstellung.
 
 ## Voraussetzungen
 

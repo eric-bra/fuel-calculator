@@ -1,48 +1,14 @@
+import {
+  PRODUCT_TYPES,
+  availableProductStock,
+  canSplitProduct,
+  numberFromInput,
+  productFromForm,
+  stockChangeInServings,
+  suggestProduct,
+} from "./product-domain.js";
+
 const CATEGORIES = ["Pulver", "Gels", "Snacks"];
-const CARBS_PER_GRAM_PRECISION = 1_000_000;
-const PRODUCT_TYPES = {
-  Pulver: {
-    category: "Pulver",
-    fields: [
-      { name: "weight", label: "Gewicht der Packung (g)" },
-      { name: "serving_size", label: "Portionsgröße (g)" },
-      { name: "carbs_per_100g", label: "g KH / 100 g" },
-    ],
-  },
-  Gel: {
-    category: "Gels",
-    fields: [
-      { name: "count", label: "Anzahl Gels", whole: true },
-      { name: "unit_weight", label: "Gewicht pro Gel (g)" },
-      { name: "carbs_per_100g", label: "g KH / 100 g" },
-    ],
-  },
-  Riegel: {
-    category: "Snacks",
-    fields: [
-      { name: "count", label: "Anzahl Riegel", whole: true },
-      { name: "unit_weight", label: "Gewicht pro Riegel (g)" },
-      { name: "carbs_per_100g", label: "g KH / 100 g" },
-    ],
-  },
-  Gummibaerchen: {
-    category: "Snacks",
-    fields: [
-      { name: "weight", label: "Gewicht der Packung (g)" },
-      { name: "serving_size", label: "Portionsgröße (g)" },
-      { name: "carbs_per_100g", label: "g KH / 100 g" },
-    ],
-  },
-  Zaehlbares: {
-    category: "Snacks",
-    fields: [
-      { name: "pack_count", label: "Anzahl Packungen", whole: true },
-      { name: "pieces_per_pack", label: "Teile pro Packung", whole: true },
-      { name: "pack_weight", label: "Packungsgewicht (g)" },
-      { name: "carbs_per_100g", label: "g KH / 100 g" },
-    ],
-  },
-};
 
 const $ = (selector) => document.querySelector(selector);
 const state = {
@@ -59,12 +25,6 @@ const state = {
   realtime: null,
   toastTimer: null,
 };
-
-function numberFromInput(value) {
-  const normalized = String(value ?? "").trim().replace(",", ".");
-  if (!normalized) return NaN;
-  return Number(normalized);
-}
 
 function formatNumber(value, maximumFractionDigits = 2) {
   return new Intl.NumberFormat("de-DE", { maximumFractionDigits }).format(Number(value) || 0);
@@ -188,7 +148,7 @@ async function loadSharedData() {
       state.supabase.from("products").select("id,name,code,quantity,category,carbohydrates,portion_size").order("name"),
       state.supabase.from("app_settings").select("id,carbs_per_hour,intensity_factors").eq("id", 1).single(),
     ]);
-    if (productsResult.error)  productsResult.error;
+    if (productsResult.error) throw productsResult.error;
     if (settingsResult.error) throw settingsResult.error;
     state.products = productsResult.data || [];
     state.settings = settingsResult.data;
@@ -255,42 +215,10 @@ function getCartCarbs() {
   return [...state.cart.values()].reduce((sum, entry) => sum + entry.carbohydrates, 0);
 }
 
-function canSplitProduct(product) {
-  if (product.category === "Gels") return false;
-  if (product.category === "Snacks" && /\b(riegel|energy\s*bar)\b/i.test(product.name)) return false;
-  return product.portion_size != null && Number(product.portion_size) > 0;
-}
-
 function suggest(product) {
-  if (state.targetGrams == null) throw new Error("Berechne zuerst den Kohlenhydratbedarf oder lege ein manuelles Ziel fest.");
-  const productId = Number(product.id);
-  const existing = getCartEntry(productId);
-  const remaining = state.targetGrams - getCartCarbs();
-  if (remaining <= 1e-8) throw new Error("Das Kohlenhydratziel ist bereits erreicht.");
-  const available = Number(product.quantity) - (existing?.servings || 0);
-  if (available <= 1e-8) throw new Error(`Von ${product.name} ist kein Vorrat mehr verfügbar.`);
-  const perServing = Number(product.carbohydrates);
-  const canSplit = canSplitProduct(product);
-  let servings;
-  if (!canSplit && available < 1) {
-    // Offer the exact stock remainder as-is; never scale it down to the target gap.
-    servings = available;
-  } else if (remaining >= perServing) {
-    servings = Math.min(1, available);
-  } else if (canSplit) {
-    servings = Math.floor((remaining / perServing) * CARBS_PER_GRAM_PRECISION) / CARBS_PER_GRAM_PRECISION;
-    servings = Math.min(servings, available);
-  } else {
-    throw new Error("Der Restbedarf ist kleiner als eine Einheit. Dieser Produkttyp kann nicht geteilt werden.");
-  }
-  if (servings <= 0) throw new Error("Die passende Teilportion ist zu klein.");
-  const carbohydrates = servings * perServing;
-  if (carbohydrates > remaining + 1e-7) throw new Error("Diese Menge würde das Kohlenhydratziel überschreiten.");
-  return {
-    servings,
-    carbohydrates,
-      amount: canSplit ? servings * Number(product.portion_size) : null,
-  };
+  const selectedServings = getCartEntry(product.id)?.servings || 0;
+  const remainingGrams = state.targetGrams == null ? null : state.targetGrams - getCartCarbs();
+  return suggestProduct(product, remainingGrams, selectedServings);
 }
 
 function renderProductMenus() {
@@ -305,19 +233,21 @@ function renderProductMenus() {
     select.setAttribute("aria-label", `${category} auswählen`);
     const defaultOption = new Option("Produkt wählen …", "");
     select.add(defaultOption);
-    const candidates = state.products.filter((product) => product.category === category && Number(product.quantity) - (getCartEntry(product.id)?.servings || 0) > 1e-8);
+    const candidates = state.products.filter((product) =>
+      product.category === category && availableProductStock(product, getCartEntry(product.id)?.servings || 0) > 1e-8,
+    );
     const products = candidates.filter((product) => {
       if (state.targetGrams == null) return true;
       try {
         suggest(product);
         return true;
       } catch {
-        const available = Number(product.quantity) - (getCartEntry(product.id)?.servings || 0);
+        const available = availableProductStock(product, getCartEntry(product.id)?.servings || 0);
         return !canSplitProduct(product) && available > 1e-8 && available < 1;
       }
     });
     for (const product of products) {
-      const available = Number(product.quantity) - (getCartEntry(product.id)?.servings || 0);
+      const available = availableProductStock(product, getCartEntry(product.id)?.servings || 0);
       const shortWholeStock = !canSplitProduct(product) && available < 1;
       let detail = shortWholeStock
         ? `Restbestand ${formatNumber(available)} Einheit · ${formatNumber(available * Number(product.carbohydrates))} g KH`
@@ -461,63 +391,16 @@ async function loadOrUpdateStock(code, amount) {
 }
 
 async function addNewProduct(form) {
-  const values = new FormData(form);
-  const name = String(values.get("name") || "").trim();
-  const code = String(values.get("code") || "").trim();
-  const productType = String(values.get("product_type") || "");
-  const definition = PRODUCT_TYPES[productType];
-  if (!name || !code || !definition) throw new Error("Bitte Name, Kennnummer und eine gültige Produktart angeben.");
-  const readPositive = (fieldName, label) => {
-    const value = numberFromInput(values.get(fieldName));
-    if (!Number.isFinite(value) || value <= 0) throw new Error(`${label} muss eine positive Zahl sein.`);
-    return value;
-  };
-  const readWholePositive = (fieldName, label) => {
-    const value = readPositive(fieldName, label);
-    if (!Number.isInteger(value)) throw new Error(`${label} muss eine ganze Zahl sein.`);
-    return value;
-  };
-  const carbsPer100g = readPositive("carbs_per_100g", "g KH / 100 g");
-  const category = definition.category;
-  let quantity;
-  let carbohydrates;
-  let portionSize;
-  const roundToColumnPrecision = (value) => Math.round((value + Number.EPSILON) * 1000) / 1000;
-
-  if (productType === "Pulver" || productType === "Gummibärchen") {
-    const weight = readPositive("weight", "Packungsgewicht");
-    const servingSize = readPositive("serving_size", "Portionsgröße");
-    if (servingSize > weight) throw new Error("Die Portionsgröße darf nicht größer als das Packungsgewicht sein.");
-    quantity = Math.round((weight / servingSize + Number.EPSILON) * CARBS_PER_GRAM_PRECISION) / CARBS_PER_GRAM_PRECISION;
-    portionSize = roundToColumnPrecision(servingSize);
-    carbohydrates = roundToColumnPrecision(servingSize * carbsPer100g / 100);
-  } else if (productType === "Gel" || productType === "Riegel") {
-    const count = readWholePositive("count", productType === "Gel" ? "Anzahl Gels" : "Anzahl Riegel");
-    const unitWeight = readPositive("unit_weight", productType === "Gel" ? "Gewicht pro Gel" : "Gewicht pro Riegel");
-    quantity = count;
-    portionSize = null;
-    carbohydrates = roundToColumnPrecision(unitWeight * carbsPer100g / 100);
-  } else {
-    const packCount = readWholePositive("pack_count", "Anzahl Packungen");
-    const piecesPerPack = readWholePositive("pieces_per_pack", "Teile pro Packung");
-    const packWeight = readPositive("pack_weight", "Packungsgewicht");
-    const weightPerPiece = packWeight / piecesPerPack;
-    quantity = packCount * piecesPerPack;
-    portionSize = null;
-    carbohydrates = roundToColumnPrecision(weightPerPiece * carbsPer100g / 100);
-  }
-  if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(carbohydrates) || carbohydrates <= 0 || (portionSize != null && (!Number.isFinite(portionSize) || portionSize <= 0))) {
-    throw new Error("Aus den Angaben ergibt sich kein gültiger Vorrat oder Kohlenhydratwert. Werte prüfen und erneut eingeben.");
-  }
+  const product = productFromForm(new FormData(form));
   const { data: existingProduct, error: lookupError } = await state.supabase
-    .from("products").select("name").eq("code", code).maybeSingle();
+    .from("products").select("name").eq("code", product.code).maybeSingle();
   if (lookupError) throw lookupError;
   if (existingProduct) {
     throw new Error(`Die Kennnummer gehört bereits zu „${existingProduct.name}“. Ändere den Bestand über Kennnummer/Barcode und Menge.`);
   }
-  const { error } = await state.supabase.from("products").insert({ name, code, category, quantity, carbohydrates, portion_size: portionSize });
+  const { error } = await state.supabase.from("products").insert(product);
   if (error) throw error;
-  showToast(`${name} wurde dem gemeinsamen Bestand hinzugefügt.`);
+  showToast(`${product.name} wurde dem gemeinsamen Bestand hinzugefügt.`);
   form.reset();
   renderProductTypeFields();
   await loadSharedData();
@@ -615,8 +498,7 @@ function stopBarcodeScanner() {
   video.srcObject = null;
 }
 
-function setupEvents() {
-  $("#product-type").addEventListener("change", renderProductTypeFields);
+function setupAccountEvents() {
   $("#config-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -645,11 +527,17 @@ function setupEvents() {
     const { error } = await state.supabase.auth.signOut();
     if (error) showToast(error.message, "error");
   });
+}
+
+function setupNavigationEvents() {
   document.querySelectorAll(".nav-tab").forEach((button) => button.addEventListener("click", () => {
     document.querySelectorAll(".nav-tab").forEach((tab) => tab.classList.toggle("active", tab === button));
     document.querySelectorAll(".view-panel").forEach((panel) => { panel.hidden = panel.id !== `view-${button.dataset.view}`; });
     if (button.dataset.view === "inventory") renderProducts();
   }));
+}
+
+function setupWorkoutEvents() {
   $("#workout-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -689,44 +577,56 @@ function setupEvents() {
     renderCart();
   });
   $("#confirm-selection").addEventListener("click", confirmSelection);
+}
+
+function setupProductEvents() {
+  $("#product-type").addEventListener("change", renderProductTypeFields);
   $("#product-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     try { await addNewProduct(event.currentTarget); } catch (error) { showToast(error.message || "Produkt konnte nicht gespeichert werden.", "error"); }
   });
+}
+
+async function adjustStock(form, event) {
+  const values = new FormData(form);
+  const code = String(values.get("code") || "").trim();
+  const amount = numberFromInput(values.get("amount"));
+  const direction = event.submitter?.value;
+  if (!code || !Number.isFinite(amount) || amount <= 0 || !["increase", "decrease"].includes(direction)) {
+    showToast("Bitte Kennnummer/Barcode und eine positive Menge eingeben.", "error");
+    return;
+  }
+
+  const product = state.products.find((item) => String(item.code) === code);
+  const change = stockChangeInServings(amount, product) * (direction === "increase" ? 1 : -1);
+  const { data, error } = await state.supabase.rpc("adjust_product_stock_by_code", {
+    p_code: code,
+    p_amount: change,
+  });
+  if (error) {
+    showToast(error.message || "Bestand konnte nicht angepasst werden.", "error");
+    return;
+  }
+
+  await loadSharedData();
+  showUpdatedStock(code, data, product);
+  form.elements.amount.value = "";
+}
+
+function showUpdatedStock(code, quantityInServings, previousProduct) {
+  const product = state.products.find((item) => String(item.code) === code) || previousProduct;
+  const portionSize = Number(product?.portion_size);
+  const hasGramPortion = Number.isFinite(portionSize) && portionSize > 0;
+  const quantity = hasGramPortion ? Number(quantityInServings) * portionSize : Number(quantityInServings);
+  const unit = hasGramPortion ? "g" : "Portionen";
+  showToast(`Bestand für ${code} angepasst. Neuer Bestand: ${formatNumber(quantity, 3)} ${unit}.`);
+}
+
+function setupInventoryEvents() {
   $("#refresh-products").addEventListener("click", loadSharedData);
   $("#stock-adjustment-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    const code = String(values.get("code") || "").trim();
-    const amount = numberFromInput(values.get("amount"));
-    const direction = event.submitter?.value;
-    if (!code || !Number.isFinite(amount) || amount <= 0 || !["increase", "decrease"].includes(direction)) {
-      showToast("Bitte Kennnummer/Barcode und eine positive Menge eingeben.", "error");
-      return;
-    }
-    const product = state.products.find((item) => String(item.code) === code);
-    const portionSize = Number(product?.portion_size);
-    const amountInServings = Number.isFinite(portionSize) && portionSize > 0
-      ? amount / portionSize
-      : amount;
-    const signedAmount = direction === "increase" ? amountInServings : -amountInServings;
-    const { data, error } = await state.supabase.rpc("adjust_product_stock_by_code", {
-      p_code: code,
-      p_amount: signedAmount,
-    });
-    if (error) {
-      showToast(error.message || "Bestand konnte nicht angepasst werden.", "error");
-      return;
-    }
-    await loadSharedData();
-    const updatedProduct = state.products.find((item) => String(item.code) === code) || product;
-    const updatedPortionSize = Number(updatedProduct?.portion_size);
-    const hasGramPortion = Number.isFinite(updatedPortionSize) && updatedPortionSize > 0;
-    const newQuantity = hasGramPortion ? Number(data) * updatedPortionSize : Number(data);
-    const unit = hasGramPortion ? "g" : "Portionen";
-    showToast(`Bestand für ${code} angepasst. Neuer Bestand: ${formatNumber(newQuantity, 3)} ${unit}.`);
-    form.elements.amount.value = "";
+    await adjustStock(event.currentTarget, event);
   });
   $("#stock-adjustment-form").elements.code.addEventListener("input", updateStockAdjustmentUnit);
   $("#open-stock-adjustment-scanner").addEventListener("click", () => startBarcodeScanner("stock-adjustment"));
@@ -763,6 +663,9 @@ function setupEvents() {
     state.showZeroStock = true;
     renderProducts();
   });
+}
+
+function setupSettingsEvents() {
   $("#settings-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -783,10 +686,23 @@ function setupEvents() {
       showToast("Gemeinsame Einstellungen gespeichert.");
     }
   });
+}
+
+function setupScannerEvents() {
   $("#open-scanner").addEventListener("click", () => startBarcodeScanner("product"));
   $("#close-scanner").addEventListener("click", () => { stopBarcodeScanner(); $("#scanner-dialog").close(); });
   $("#scanner-dialog").addEventListener("close", stopBarcodeScanner);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && state.user) loadSharedData(); });
+}
+
+function setupEvents() {
+  setupAccountEvents();
+  setupNavigationEvents();
+  setupWorkoutEvents();
+  setupProductEvents();
+  setupInventoryEvents();
+  setupSettingsEvents();
+  setupScannerEvents();
 }
 
 setupEvents();
